@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Edit Profile — MFA Digital Identity System</title>
+  {% load static %}
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="{% static 'css/style.css' %}">
+</head>
+<body>
+<nav class="navbar">
+  <div class="navbar-brand"><i class="fa-solid fa-shield-halved" style="font-size:1.2rem;color:#818cf8;"></i><span>Digital Identity</span></div>
+  <ul class="navbar-nav">
+    <li><a href="{% url 'dashboard_page' %}">Home</a></li>
+    <li><a href="{% url 'profile_page' %}">Profile</a></li>
+  </ul>
+  <button class="btn btn-outline btn-sm" id="logoutBtn">Logout</button>
+</nav>
+<div class="page-container">
+  <div class="page-header"><h2>Edit Profile</h2><p>Update your personal information</p></div>
+  <div class="card" style="max-width:560px;">
+    <div class="alert alert-error" id="alert-error"><i class="fa-solid fa-circle-exclamation"></i><span id="error-msg"></span></div>
+    <div class="alert alert-success" id="alert-success"><i class="fa-solid fa-circle-check"></i><span id="success-msg"></span></div>
+    <form id="editForm" novalidate>
+      {% csrf_token %}
+      <div class="form-group">
+        <label>First Name</label>
+        <div class="input-wrap"><i class="fa-solid fa-user icon"></i><input type="text" id="first_name" placeholder="First name"></div>
+      </div>
+      <div class="form-group">
+        <label>Last Name</label>
+        <div class="input-wrap"><i class="fa-solid fa-user icon"></i><input type="text" id="last_name" placeholder="Last name"></div>
+      </div>
+      <div class="form-group">
+        <label>Bio</label>
+        <div class="input-wrap"><i class="fa-solid fa-pen icon"></i><input type="text" id="bio" placeholder="Short bio (optional)"></div>
+      </div>
+      <div style="display:flex;gap:1rem;flex-wrap:wrap;">
+        <button type="submit" class="btn btn-primary" id="submitBtn" style="flex:1;">
+          <div class="spinner"></div><span class="btn-text">Save Changes</span>
+        </button>
+        <a href="{% url 'profile_page' %}" class="btn btn-outline" style="flex:1;">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+<script>
+(async () => {
+  const access = localStorage.getItem('access');
+  if (!access) { window.location.href = '/login/'; return; }
+  try {
+    const res  = await fetch('/api/get-profile/', { headers:{ Authorization:`Bearer ${access}` } });
+    if (!res.ok) { localStorage.clear(); window.location.href = '/login/'; return; }
+    const data = await res.json();
+    document.getElementById('first_name').value = data.first_name || '';
+    document.getElementById('last_name').value  = data.last_name  || '';
+    document.getElementById('bio').value        = data.bio        || '';
+  } catch { window.location.href = '/login/'; }
+})();
+
+document.getElementById('editForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const access = localStorage.getItem('access');
+  const btn = document.getElementById('submitBtn');
+  btn.classList.add('loading'); btn.disabled = true;
+  document.getElementById('alert-error').classList.remove('show');
+  try {
+    const res  = await fetch('/api/update-profile/', {
+      method: 'PUT',
+      headers: { 'Content-Type':'application/json', Authorization:`Bearer ${access}`, 'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value },
+      body: JSON.stringify({ first_name: document.getElementById('first_name').value, last_name: document.getElementById('last_name').value, bio: document.getElementById('bio').value }),
+    });
+    const data = await res.json();
+    if (res.ok) {
+      document.getElementById('success-msg').textContent = 'Profile updated successfully!';
+      document.getElementById('alert-success').classList.add('show');
+    } else {
+      document.getElementById('error-msg').textContent = JSON.stringify(data);
+      document.getElementById('alert-error').classList.add('show');
+    }
+  } catch { document.getElementById('error-msg').textContent = 'Network error.'; document.getElementById('alert-error').classList.add('show'); }
+  finally { btn.classList.remove('loading'); btn.disabled = false; }
+});
+
+document.getElementById('logoutBtn').addEventListener('click', async () => {
+  try { await fetch('/api/logout/', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({refresh:localStorage.getItem('refresh')})}); } catch {}
+  localStorage.clear(); window.location.href = '/login/';
+});
+</script>
+</body>
+</html>

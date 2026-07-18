@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Verify Reset OTP — MFA Digital Identity System</title>
+  {% load static %}
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="{% static 'css/style.css' %}">
+</head>
+<body>
+<div class="auth-wrapper">
+  <div class="auth-card">
+    <div class="brand">
+      <div class="brand-icon"><i class="fa-solid fa-unlock-keyhole"></i></div>
+      <h1>Verify Reset OTP</h1>
+      <p>Enter the 6-digit OTP sent to your email</p>
+    </div>
+    <div class="alert alert-error" id="alert-error"><i class="fa-solid fa-circle-exclamation"></i><span id="error-msg"></span></div>
+    <div class="alert alert-success" id="alert-success"><i class="fa-solid fa-circle-check"></i><span id="success-msg"></span></div>
+    <form id="verifyForm" novalidate>
+      {% csrf_token %}
+      <div class="otp-group">
+        <input type="text" maxlength="1" class="otp-input" data-index="0" inputmode="numeric" autocomplete="off">
+        <input type="text" maxlength="1" class="otp-input" data-index="1" inputmode="numeric" autocomplete="off">
+        <input type="text" maxlength="1" class="otp-input" data-index="2" inputmode="numeric" autocomplete="off">
+        <input type="text" maxlength="1" class="otp-input" data-index="3" inputmode="numeric" autocomplete="off">
+        <input type="text" maxlength="1" class="otp-input" data-index="4" inputmode="numeric" autocomplete="off">
+        <input type="text" maxlength="1" class="otp-input" data-index="5" inputmode="numeric" autocomplete="off">
+      </div>
+      <div class="otp-timer">OTP expires in <span class="time" id="timer">1:00</span></div>
+      <button type="submit" class="btn btn-primary mt-2" id="submitBtn">
+        <div class="spinner"></div><span class="btn-text">Verify OTP</span>
+      </button>
+    </form>
+    <p class="text-center text-muted mt-2"><a href="{% url 'forgotPassword_page' %}"><i class="fa-solid fa-rotate-left"></i> Resend OTP</a></p>
+  </div>
+</div>
+<script>
+const email  = localStorage.getItem('reset_email');
+if (!email) window.location.href = '/forgot-password/';
+const inputs = document.querySelectorAll('.otp-input');
+inputs.forEach((inp, i) => {
+  inp.addEventListener('input', () => { inp.value=inp.value.replace(/\D/g,''); if(inp.value&&i<5) inputs[i+1].focus(); inp.classList.toggle('filled',!!inp.value); });
+  inp.addEventListener('keydown', e => { if(e.key==='Backspace'&&!inp.value&&i>0){inputs[i-1].focus();inputs[i-1].value='';inputs[i-1].classList.remove('filled');} });
+});
+inputs[0].focus();
+let sec=60; const t=document.getElementById('timer');
+const tick=setInterval(()=>{ sec--; t.textContent=`${String(Math.floor(sec/60)).padStart(2,'0')}:${String(sec%60).padStart(2,'0')}`; if(sec<=0){clearInterval(tick);t.textContent='Expired';t.style.color='var(--error)';} },1000);
+function showError(m){document.getElementById('error-msg').textContent=m;document.getElementById('alert-error').classList.add('show');document.getElementById('alert-success').classList.remove('show');}
+function showSuccess(m){document.getElementById('success-msg').textContent=m;document.getElementById('alert-success').classList.add('show');document.getElementById('alert-error').classList.remove('show');}
+
+document.getElementById('verifyForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const otp = Array.from(inputs).map(i=>i.value).join('');
+  if(otp.length!==6) return showError('Enter all 6 digits.');
+  const btn=document.getElementById('submitBtn'); btn.classList.add('loading'); btn.disabled=true;
+  try {
+    const res=await fetch('/api/verify-reset-otp/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,otp})});
+    const data=await res.json();
+    if(res.ok){ localStorage.setItem('reset_otp',otp); showSuccess('OTP verified. Redirecting...'); setTimeout(()=>window.location.href='/set-password/',1500); }
+    else showError(data.error||'Invalid OTP.');
+  } catch { showError('Network error.'); }
+  finally { btn.classList.remove('loading'); btn.disabled=false; }
+});
+</script>
+</body>
+</html>

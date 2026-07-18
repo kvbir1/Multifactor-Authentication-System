@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard — MFA Digital Identity System</title>
+  {% load static %}
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="{% static 'css/style.css' %}">
+</head>
+<body>
+<nav class="navbar">
+  <div class="navbar-brand">
+    <i class="fa-solid fa-shield-halved" style="font-size:1.2rem;color:#818cf8;"></i>
+    <span>Digital Identity</span>
+  </div>
+  <ul class="navbar-nav">
+    <li><a href="{% url 'dashboard_page' %}" class="active">Home</a></li>
+    <li><a href="{% url 'profile_page' %}">Profile</a></li>
+    <li><a href="{% url 'viewLog_page' %}">Activity Log</a></li>
+  </ul>
+  <button class="btn btn-outline btn-sm" id="logoutBtn">Logout</button>
+</nav>
+
+<div class="page-container">
+  <div class="page-header">
+    <h2>Welcome, <span id="usernameDisplay">...</span></h2>
+    <p>Your account is protected with Multi-Factor Authentication.</p>
+  </div>
+
+  <!-- Security status card -->
+  <div class="card" style="margin-bottom:1.5rem;display:flex;align-items:center;gap:1rem;flex-wrap:wrap;">
+    <i class="fa-solid fa-shield-halved" style="font-size:2rem;color:var(--success);flex-shrink:0;"></i>
+    <div style="flex:1;">
+      <div style="font-weight:700;font-size:1rem;">MFA Status</div>
+      <div style="color:var(--text-muted);font-size:.875rem;">Your account uses email OTP as a second factor on every login.</div>
+    </div>
+    <span class="badge badge-success"><i class="fa-solid fa-check"></i> MFA Active</span>
+  </div>
+
+  <!-- Quick actions -->
+  <div class="card">
+    <div class="card-title">Quick Actions</div>
+    <div class="grid-3">
+      <a href="{% url 'profile_page' %}" class="quick-action">
+        <i class="fa-solid fa-id-card qa-icon"></i>
+        <span class="qa-title">View Profile</span>
+        <span class="qa-desc">See your account information</span>
+      </a>
+      <a href="{% url 'editProfile_page' %}" class="quick-action">
+        <i class="fa-solid fa-pen-to-square qa-icon"></i>
+        <span class="qa-title">Edit Profile</span>
+        <span class="qa-desc">Update your personal details</span>
+      </a>
+      <a href="{% url 'viewLog_page' %}" class="quick-action">
+        <i class="fa-solid fa-clock-rotate-left qa-icon"></i>
+        <span class="qa-title">Activity Log</span>
+        <span class="qa-desc">Review your login history</span>
+      </a>
+      <a href="{% url 'ChangePassword_page' %}" class="quick-action">
+        <i class="fa-solid fa-key qa-icon"></i>
+        <span class="qa-title">Change Password</span>
+        <span class="qa-desc">Update your password securely</span>
+      </a>
+    </div>
+  </div>
+</div>
+
+<script>
+(async () => {
+  const access = localStorage.getItem('access');
+  if (!access) { window.location.href = '/login/'; return; }
+
+  const username = localStorage.getItem('username') || 'User';
+  document.getElementById('usernameDisplay').textContent = username;
+
+  // Silently verify token is still valid
+  try {
+    const res = await fetch('/api/get-profile/', { headers: { Authorization: `Bearer ${access}` } });
+    if (res.status === 401) throw new Error('expired');
+  } catch {
+    localStorage.clear();
+    window.location.href = '/login/';
+  }
+})();
+
+document.getElementById('logoutBtn').addEventListener('click', async () => {
+  const refresh = localStorage.getItem('refresh');
+  try {
+    await fetch('/api/logout/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refresh }),
+    });
+  } catch {}
+  localStorage.clear();
+  window.location.href = '/login/';
+});
+</script>
+</body>
+</html>

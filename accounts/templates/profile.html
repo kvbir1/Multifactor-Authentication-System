@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Profile — MFA Digital Identity System</title>
+  {% load static %}
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="{% static 'css/style.css' %}">
+</head>
+<body>
+<nav class="navbar">
+  <div class="navbar-brand"><i class="fa-solid fa-shield-halved" style="font-size:1.2rem;color:#818cf8;"></i><span>Digital Identity</span></div>
+  <ul class="navbar-nav">
+    <li><a href="{% url 'dashboard_page' %}">Home</a></li>
+    <li><a href="{% url 'profile_page' %}" class="active">Profile</a></li>
+    <li><a href="{% url 'viewLog_page' %}">Activity Log</a></li>
+  </ul>
+  <button class="btn btn-outline btn-sm" id="logoutBtn">Logout</button>
+</nav>
+
+<div class="page-container">
+  <div class="page-header">
+    <h2>My Profile</h2>
+    <p>Your personal account information</p>
+  </div>
+  <div class="card" style="max-width:600px;">
+    <div class="profile-header">
+      <div class="avatar" id="avatarInitial">?</div>
+      <div class="profile-info">
+        <h3 id="fullName">Loading...</h3>
+        <p id="emailDisplay">—</p>
+        <span class="badge badge-success" id="verifiedBadge" style="display:none;"><i class="fa-solid fa-circle-check"></i> Email Verified</span>
+      </div>
+    </div>
+    <div style="display:grid;gap:.75rem;">
+      <div style="display:flex;justify-content:space-between;padding:.75rem 0;border-bottom:1px solid var(--border);">
+        <span style="color:var(--text-muted);font-size:.875rem;">Username</span>
+        <span id="usernameVal" style="font-weight:500;">—</span>
+      </div>
+      <div style="display:flex;justify-content:space-between;padding:.75rem 0;border-bottom:1px solid var(--border);">
+        <span style="color:var(--text-muted);font-size:.875rem;">Email</span>
+        <span id="emailVal" style="font-weight:500;">—</span>
+      </div>
+      <div style="display:flex;justify-content:space-between;padding:.75rem 0;border-bottom:1px solid var(--border);">
+        <span style="color:var(--text-muted);font-size:.875rem;">First Name</span>
+        <span id="firstNameVal" style="font-weight:500;">—</span>
+      </div>
+      <div style="display:flex;justify-content:space-between;padding:.75rem 0;border-bottom:1px solid var(--border);">
+        <span style="color:var(--text-muted);font-size:.875rem;">Last Name</span>
+        <span id="lastNameVal" style="font-weight:500;">—</span>
+      </div>
+      <div style="display:flex;justify-content:space-between;padding:.75rem 0;border-bottom:1px solid var(--border);">
+        <span style="color:var(--text-muted);font-size:.875rem;">Member Since</span>
+        <span id="joinedVal" style="font-weight:500;">—</span>
+      </div>
+      <div style="display:flex;justify-content:space-between;padding:.75rem 0;">
+        <span style="color:var(--text-muted);font-size:.875rem;">MFA Status</span>
+        <span class="badge badge-success">Active</span>
+      </div>
+    </div>
+    <div style="margin-top:1.5rem;display:flex;gap:1rem;flex-wrap:wrap;">
+      <a href="{% url 'editProfile_page' %}" class="btn btn-primary" style="width:auto;flex:1;">Edit Profile</a>
+      <a href="{% url 'dashboard_page' %}" class="btn btn-outline" style="flex:1;"><i class="fa-solid fa-arrow-left"></i> Dashboard</a>
+    </div>
+  </div>
+</div>
+
+<script>
+(async () => {
+  const access = localStorage.getItem('access');
+  if (!access) { window.location.href = '/login/'; return; }
+  try {
+    const res  = await fetch('/api/get-profile/', { headers: { Authorization: `Bearer ${access}` } });
+    if (res.status === 401) { localStorage.clear(); window.location.href = '/login/'; return; }
+    const data = await res.json();
+    const fn   = data.first_name || '', ln = data.last_name || '';
+    document.getElementById('fullName').textContent    = (fn || ln) ? `${fn} ${ln}`.trim() : data.username;
+    document.getElementById('emailDisplay').textContent = data.email;
+    document.getElementById('usernameVal').textContent  = data.username;
+    document.getElementById('emailVal').textContent     = data.email;
+    document.getElementById('firstNameVal').textContent = fn || '—';
+    document.getElementById('lastNameVal').textContent  = ln || '—';
+    document.getElementById('joinedVal').textContent    = new Date(data.date_joined).toLocaleDateString();
+    document.getElementById('avatarInitial').textContent = (fn || data.username)[0].toUpperCase();
+    if (data.is_email_verified) document.getElementById('verifiedBadge').style.display = 'inline-flex';
+  } catch { window.location.href = '/login/'; }
+})();
+
+document.getElementById('logoutBtn').addEventListener('click', async () => {
+  try { await fetch('/api/logout/', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({refresh: localStorage.getItem('refresh')}) }); } catch {}
+  localStorage.clear(); window.location.href = '/login/';
+});
+</script>
+</body>
+</html>

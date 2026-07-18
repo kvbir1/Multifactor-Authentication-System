@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login OTP — MFA Digital Identity System</title>
+  {% load static %}
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="{% static 'css/style.css' %}">
+</head>
+<body>
+<div class="auth-wrapper">
+  <div class="auth-card">
+    <div class="brand">
+      <div class="brand-icon"><i class="fa-solid fa-mobile-screen-button"></i></div>
+      <h1>Two-Factor Authentication</h1>
+      <p>Step 2 of 2 — Enter the OTP sent to your email</p>
+    </div>
+
+    <div class="steps">
+      <div class="step-item done">
+        <div class="step-circle"><i class="fa-solid fa-check"></i></div>
+        <div class="step-label">Credentials</div>
+      </div>
+      <div class="step-line done"></div>
+      <div class="step-item active">
+        <div class="step-circle">2</div>
+        <div class="step-label">OTP Verify</div>
+      </div>
+    </div>
+
+    <div class="alert alert-error" id="alert-error"><i class="fa-solid fa-circle-exclamation"></i><span id="error-msg"></span></div>
+    <div class="alert alert-success" id="alert-success"><i class="fa-solid fa-circle-check"></i><span id="success-msg"></span></div>
+
+    <form id="otpForm" novalidate>
+      {% csrf_token %}
+      <div class="otp-group" id="otpGroup">
+        <input type="text" maxlength="1" class="otp-input" data-index="0" inputmode="numeric" autocomplete="off">
+        <input type="text" maxlength="1" class="otp-input" data-index="1" inputmode="numeric" autocomplete="off">
+        <input type="text" maxlength="1" class="otp-input" data-index="2" inputmode="numeric" autocomplete="off">
+        <input type="text" maxlength="1" class="otp-input" data-index="3" inputmode="numeric" autocomplete="off">
+        <input type="text" maxlength="1" class="otp-input" data-index="4" inputmode="numeric" autocomplete="off">
+        <input type="text" maxlength="1" class="otp-input" data-index="5" inputmode="numeric" autocomplete="off">
+      </div>
+      <div class="otp-timer">OTP expires in <span class="time" id="timer">1:00</span></div>
+
+      <button type="submit" class="btn btn-primary mt-2" id="submitBtn">
+        <div class="spinner"></div>
+        <span class="btn-text">Verify &amp; Login</span>
+      </button>
+    </form>
+
+    <p class="text-center text-muted mt-2">
+      Didn't receive it? <a href="#" id="resendLink">Resend OTP</a>
+    </p>
+    <p class="text-center text-muted mt-1">
+      <a href="{% url 'login_page' %}"><i class="fa-solid fa-arrow-left"></i> Back to Login</a>
+    </p>
+  </div>
+</div>
+
+<script>
+const username = sessionStorage.getItem('login_username');
+if (!username) window.location.href = '/login/';
+
+const inputs = document.querySelectorAll('.otp-input');
+
+inputs.forEach((inp, i) => {
+  inp.addEventListener('input', () => {
+    inp.value = inp.value.replace(/\D/g, '');
+    if (inp.value && i < inputs.length - 1) inputs[i + 1].focus();
+    inp.classList.toggle('filled', !!inp.value);
+  });
+  inp.addEventListener('keydown', e => {
+    if (e.key === 'Backspace' && !inp.value && i > 0) {
+      inputs[i - 1].focus(); inputs[i - 1].value = '';
+      inputs[i - 1].classList.remove('filled');
+    }
+  });
+  inp.addEventListener('paste', e => {
+    const paste = (e.clipboardData || window.clipboardData).getData('text').replace(/\D/g, '');
+    if (paste.length === 6) {
+      inputs.forEach((el, idx) => { el.value = paste[idx] || ''; el.classList.toggle('filled', !!el.value); });
+      inputs[5].focus();
+    }
+    e.preventDefault();
+  });
+});
+inputs[0].focus();
+
+let seconds = 60;
+const timerEl = document.getElementById('timer');
+const tick = setInterval(() => {
+  seconds--;
+  const m = String(Math.floor(seconds / 60)).padStart(2, '0');
+  const s = String(seconds % 60).padStart(2, '0');
+  timerEl.textContent = `${m}:${s}`;
+  if (seconds <= 0) { clearInterval(tick); timerEl.textContent = 'Expired'; timerEl.style.color = 'var(--error)'; }
+}, 1000);
+
+function showError(msg)   { document.getElementById('error-msg').textContent = msg;   document.getElementById('alert-error').classList.add('show');   document.getElementById('alert-success').classList.remove('show'); }
+function showSuccess(msg) { document.getElementById('success-msg').textContent = msg; document.getElementById('alert-success').classList.add('show'); document.getElementById('alert-error').classList.remove('show'); }
+
+document.getElementById('otpForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const otp = Array.from(inputs).map(i => i.value).join('');
+  if (otp.length !== 6) return showError('Please enter all 6 digits.');
+
+  const btn = document.getElementById('submitBtn');
+  btn.classList.add('loading'); btn.disabled = true;
+  document.getElementById('alert-error').classList.remove('show');
+
+  try {
+    const res  = await fetch('/api/verify-login-otp/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value },
+      body: JSON.stringify({ username, otp }),
+    });
+    const data = await res.json();
+
+    if (res.ok) {
+      localStorage.setItem('access', data.tokens.access);
+      localStorage.setItem('refresh', data.tokens.refresh);
+      localStorage.setItem('username', username);
+      sessionStorage.removeItem('login_username');
+      showSuccess('Login successful! Redirecting...');
+      setTimeout(() => window.location.href = '/dashboard/', 1000);
+    } else {
+      showError(data.error || 'Invalid OTP.');
+      inputs.forEach(i => { i.value = ''; i.classList.remove('filled'); });
+      inputs[0].focus();
+    }
+  } catch { showError('Network error. Please try again.'); }
+  finally { btn.classList.remove('loading'); btn.disabled = false; }
+});
+
+document.getElementById('resendLink').addEventListener('click', async e => {
+  e.preventDefault();
+  try {
+    const res  = await fetch('/api/resend-login-otp/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username }),
+    });
+    const data = await res.json();
+    if (res.ok) { showSuccess('New OTP sent to your email.'); seconds = 60; }
+    else showError(data.error || 'Failed to resend OTP.');
+  } catch { showError('Network error.'); }
+});
+</script>
+</body>
+</html>

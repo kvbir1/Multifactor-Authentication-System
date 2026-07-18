@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Activity Log — MFA Digital Identity System</title>
+  {% load static %}
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="{% static 'css/style.css' %}">
+</head>
+<body>
+<nav class="navbar">
+  <div class="navbar-brand"><i class="fa-solid fa-shield-halved" style="font-size:1.2rem;color:#818cf8;"></i><span>Digital Identity</span></div>
+  <ul class="navbar-nav">
+    <li><a href="{% url 'dashboard_page' %}">Home</a></li>
+    <li><a href="{% url 'profile_page' %}">Profile</a></li>
+    <li><a href="{% url 'viewLog_page' %}" class="active">Activity Log</a></li>
+  </ul>
+  <button class="btn btn-outline btn-sm" id="logoutBtn">Logout</button>
+</nav>
+<div class="page-container">
+  <div class="page-header"><h2>Activity Log</h2><p>Your recent account activity (last 50 events)</p></div>
+  <div class="card">
+    <div id="loadingState" style="text-align:center;padding:2rem;color:var(--text-muted);">Loading activity...</div>
+    <div id="tableWrap" style="display:none;overflow-x:auto;">
+      <table class="log-table">
+        <thead>
+          <tr>
+            <th>Action</th>
+            <th>Status</th>
+            <th>IP Address</th>
+            <th>Date &amp; Time</th>
+          </tr>
+        </thead>
+        <tbody id="logBody"></tbody>
+      </table>
+    </div>
+    <div id="emptyState" style="display:none;text-align:center;padding:2rem;color:var(--text-muted);">No activity found.</div>
+  </div>
+  <div style="margin-top:1rem;">
+    <a href="{% url 'dashboard_page' %}" class="btn btn-outline" style="width:auto;"><i class="fa-solid fa-arrow-left"></i> Back to Dashboard</a>
+  </div>
+</div>
+<script>
+(async () => {
+  const access = localStorage.getItem('access');
+  if (!access) { window.location.href = '/login/'; return; }
+  try {
+    const res  = await fetch('/api/view-login-activity/', { headers:{ Authorization:`Bearer ${access}` } });
+    if (res.status === 401) { localStorage.clear(); window.location.href = '/login/'; return; }
+    const data = await res.json();
+    document.getElementById('loadingState').style.display = 'none';
+    if (!data.length) { document.getElementById('emptyState').style.display = 'block'; return; }
+    const tbody = document.getElementById('logBody');
+    data.forEach(log => {
+      const tr = document.createElement('tr');
+      const badgeClass = log.was_successful ? 'badge-success' : 'badge-error';
+      const badgeText  = log.was_successful ? '<i class="fa-solid fa-check"></i> Success' : '<i class="fa-solid fa-xmark"></i> Failed';
+      const dt = new Date(log.timestamp);
+      tr.innerHTML = `
+        <td>${log.action}</td>
+        <td><span class="badge ${badgeClass}">${badgeText}</span></td>
+        <td style="font-family:monospace;font-size:.8125rem;">${log.ip_address || '—'}</td>
+        <td style="color:var(--text-muted);font-size:.8125rem;">${dt.toLocaleString()}</td>
+      `;
+      tbody.appendChild(tr);
+    });
+    document.getElementById('tableWrap').style.display = 'block';
+  } catch { document.getElementById('loadingState').textContent = 'Error loading activity.'; }
+})();
+
+document.getElementById('logoutBtn').addEventListener('click', async () => {
+  try { await fetch('/api/logout/', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({refresh:localStorage.getItem('refresh')})}); } catch {}
+  localStorage.clear(); window.location.href = '/login/';
+});
+</script>
+</body>
+</html>
